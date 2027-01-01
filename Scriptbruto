@@ -1,0 +1,309 @@
+-- FE Universal Black Hole & Tornado Script
+-- Keybinds: M (Black Hole), N (Tornado)
+-- Configurable in the Settings tab of the script
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local Lighting = game:GetService("Lighting")
+
+local player = Players.LocalPlayer
+local camera = Workspace.CurrentCamera
+
+-- Configuration (editable)
+local config = {
+    BlackHoleDuration = 180, -- 3 minutes in seconds
+    BlackHoleGrowthRate = 0.5, -- How fast it grows per second
+    BlackHoleMaxSize = 500, -- Max size before explosion
+    BlackHoleExplosionPower = 1000, -- Explosion force when it ends
+    TornadoDuration = 120, -- 2 minutes in seconds
+    TornadoSpeed = 30, -- Movement speed of tornado
+    TornadoSpinSpeed = 5, -- How fast objects spin
+    TornadoPullRadius = 100, -- How far it pulls objects
+    Keybinds = {
+        BlackHole = Enum.KeyCode.M,
+        Tornado = Enum.KeyCode.N
+    }
+}
+
+-- GUI for settings
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "UniversalExploitGUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = player:WaitForChild("PlayerGui")
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 300, 0, 150)
+MainFrame.Position = UDim2.new(0, 10, 0, 10)
+MainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 30)
+Title.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+Title.Text = "Universal Exploit - Settings"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.Parent = MainFrame
+
+local BlackHoleKeyLabel = Instance.new("TextLabel")
+BlackHoleKeyLabel.Size = UDim2.new(0, 100, 0, 25)
+BlackHoleKeyLabel.Position = UDim2.new(0, 10, 0, 40)
+BlackHoleKeyLabel.BackgroundTransparency = 1
+BlackHoleKeyLabel.Text = "Black Hole Key:"
+BlackHoleKeyLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+BlackHoleKeyLabel.TextXAlignment = Enum.TextXAlignment.Left
+BlackHoleKeyLabel.Parent = MainFrame
+
+local BlackHoleKeyBox = Instance.new("TextBox")
+BlackHoleKeyBox.Size = UDim2.new(0, 100, 0, 25)
+BlackHoleKeyBox.Position = UDim2.new(0, 120, 0, 40)
+BlackHoleKeyBox.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+BlackHoleKeyBox.Text = "M"
+BlackHoleKeyBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+BlackHoleKeyBox.Parent = MainFrame
+
+local TornadoKeyLabel = Instance.new("TextLabel")
+TornadoKeyLabel.Size = UDim2.new(0, 100, 0, 25)
+TornadoKeyLabel.Position = UDim2.new(0, 10, 0, 75)
+TornadoKeyLabel.BackgroundTransparency = 1
+TornadoKeyLabel.Text = "Tornado Key:"
+TornadoKeyLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TornadoKeyLabel.TextXAlignment = Enum.TextXAlignment.Left
+TornadoKeyLabel.Parent = MainFrame
+
+local TornadoKeyBox = Instance.new("TextBox")
+TornadoKeyBox.Size = UDim2.new(0, 100, 0, 25)
+TornadoKeyBox.Position = UDim2.new(0, 120, 0, 75)
+TornadoKeyBox.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+TornadoKeyBox.Text = "N"
+TornadoKeyBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+TornadoKeyBox.Parent = MainFrame
+
+local ApplyButton = Instance.new("TextButton")
+ApplyButton.Size = UDim2.new(0, 80, 0, 25)
+ApplyButton.Position = UDim2.new(0, 210, 0, 55)
+ApplyButton.BackgroundColor3 = Color3.fromRGB(100, 100, 100)
+ApplyButton.Text = "Apply"
+ApplyButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+ApplyButton.Parent = MainFrame
+
+ApplyButton.MouseButton1Click:Connect(function()
+    local bhKey = BlackHoleKeyBox.Text:upper()
+    local tnKey = TornadoKeyBox.Text:upper()
+
+    if bhKey ~= "" then
+        config.Keybinds.BlackHole = Enum.KeyCode[bhKey] or Enum.KeyCode.M
+    end
+
+    if tnKey ~= "" then
+        config.Keybinds.Tornado = Enum.KeyCode[tnKey] or Enum.KeyCode.N
+    end
+end)
+
+-- Function to get all objects in workspace (excluding player characters and camera)
+local function getAffectedObjects()
+    local objects = {}
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("BasePart") and obj.Name ~= "Handle" and not obj:IsDescendantOf(player.Character) then
+            table.insert(objects, obj)
+        end
+    end
+    return objects
+end
+
+-- Black Hole creation function
+local function createBlackHole()
+    local character = player.Character
+    if not character then return end
+
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    local blackHole = Instance.new("Part")
+    blackHole.Name = "BlackHole"
+    blackHole.Size = Vector3.new(5, 5, 5)
+    blackHole.Position = hrp.Position + Vector3.new(0, 10, 0)
+    blackHole.Anchored = true
+    blackHole.CanCollide = false
+    blackHole.Transparency = 0.3
+    blackHole.BrickColor = BrickColor.new("Black")
+    blackHole.Material = Enum.Material.Neon
+    blackHole.Parent = Workspace
+
+    -- Create a visual effect for the black hole
+    local blackHoleEffect = Instance.new("PointLight")
+    blackHoleEffect.Color = Color3.fromRGB(0, 0, 0)
+    blackHoleEffect.Range = 10
+    blackHoleEffect.Brightness = -1
+    blackHoleEffect.Parent = blackHole
+
+    local size = 5
+    local startTime = tick()
+
+    -- Black hole loop
+    local connection
+    connection = RunService.RenderStepped:Connect(function()
+        if not blackHole or not blackHole.Parent then
+            connection:Disconnect()
+            return
+        end
+
+        local elapsed = tick() - startTime
+        size = 5 + (config.BlackHoleGrowthRate * elapsed)
+
+        if size > config.BlackHoleMaxSize then
+            -- Explosion effect
+            local explosion = Instance.new("Explosion")
+            explosion.BlastRadius = 1000
+            explosion.BlastPressure = config.BlackHoleExplosionPower
+            explosion.Position = blackHole.Position
+            explosion.Parent = Workspace
+
+            blackHole:Destroy()
+            connection:Disconnect()
+            return
+        end
+
+        blackHole.Size = Vector3.new(size, size, size)
+        blackHoleEffect.Range = size * 2
+
+        -- Pull all affected objects
+        for _, obj in ipairs(getAffectedObjects()) do
+            if obj:IsA("BasePart") and not obj.Anchored then
+                local direction = (blackHole.Position - obj.Position).Unit
+                local distance = (blackHole.Position - obj.Position).Magnitude
+                local force = (1000 / (distance + 1)) * direction
+                obj.Velocity = obj.Velocity + force * 0.1
+            end
+        end
+
+        -- Pull players
+        for _, otherPlayer in ipairs(Players:GetPlayers()) do
+            if otherPlayer ~= player and otherPlayer.Character then
+                local hrp = otherPlayer.Character:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    local direction = (blackHole.Position - hrp.Position).Unit
+                    local distance = (blackHole.Position - hrp.Position).Magnitude
+                    local force = (500 / (distance + 1)) * direction
+                    hrp.Velocity = hrp.Velocity + force * 0.1
+                end
+            end
+        end
+    end)
+
+    -- Cleanup after 3 minutes
+    task.delay(config.BlackHoleDuration, function()
+        if blackHole and blackHole.Parent then
+            blackHole:Destroy()
+        end
+    end)
+end
+
+-- Tornado creation function
+local function createTornado()
+    local character = player.Character
+    if not character then return end
+
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    local tornado = Instance.new("Part")
+    tornado.Name = "Tornado"
+    tornado.Size = Vector3.new(10, 50, 10)
+    tornado.Position = hrp.Position + Vector3.new(0, 25, 0)
+    tornado.Anchored = true
+    tornado.CanCollide = false
+    tornado.Transparency = 0.5
+    tornado.BrickColor = BrickColor.new("White")
+    tornado.Material = Enum.Material.Glass
+    tornado.Parent = Workspace
+
+    -- Tornado visual effect
+    local tornadoEffect = Instance.new("ParticleEmitter")
+    tornadoEffect.Rate = 100
+    tornadoEffect.Lifetime = NumberRange.new(2, 3)
+    tornadoEffect.Speed = NumberRange.new(10, 20)
+    tornadoEffect.SpreadAngle = Vector2.new(360, 360)
+    tornadoEffect.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+    tornadoEffect.Color = ColorSequence.new(Color3.fromRGB(200, 200, 200))
+    tornadoEffect.Parent = tornado
+
+    local tornadoDirection = Vector3.new(1, 0, 0) -- Random direction
+    local startTime = tick()
+    local spinAngle = 0
+
+    -- Tornado loop
+    local connection
+    connection = RunService.RenderStepped:Connect(function()
+        if not tornado or not tornado.Parent then
+            connection:Disconnect()
+            return
+        end
+
+        local elapsed = tick() - startTime
+        if elapsed > config.TornadoDuration then
+            tornado:Destroy()
+            connection:Disconnect()
+            return
+        end
+
+        -- Move tornado
+        tornado.CFrame = tornado.CFrame + tornadoDirection * config.TornadoSpeed * 0.1
+        spinAngle = spinAngle + config.TornadoSpinSpeed * 0.1
+
+        -- Rotate objects around tornado
+        for _, obj in ipairs(getAffectedObjects()) do
+            if obj:IsA("BasePart") and not obj.Anchored then
+                local distance = (tornado.Position - obj.Position).Magnitude
+                if distance < config.TornadoPullRadius then
+                    -- Spin objects around tornado
+                    local relative = obj.Position - tornado.Position
+                    local rotated = relative * CFrame.Angles(0, spinAngle, 0)
+                    obj.Velocity = (rotated - relative) * 10
+                    obj.Velocity = obj.Velocity + Vector3.new(0, 20, 0) -- Lift objects
+                end
+            end
+        end
+
+        -- Rotate players around tornado
+        for _, otherPlayer in ipairs(Players:GetPlayers()) do
+            if otherPlayer ~= player and otherPlayer.Character then
+                local hrp = otherPlayer.Character:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    local distance = (tornado.Position - hrp.Position).Magnitude
+                    if distance < config.TornadoPullRadius then
+                        local relative = hrp.Position - tornado.Position
+                        local rotated = relative * CFrame.Angles(0, spinAngle, 0)
+                        hrp.Velocity = (rotated - relative) * 10
+                        hrp.Velocity = hrp.Velocity + Vector3.new(0, 20, 0)
+                    end
+                end
+            end
+        end
+    end)
+
+    -- Cleanup after 2 minutes
+    task.delay(config.TornadoDuration, function()
+        if tornado and tornado.Parent then
+            tornado:Destroy()
+        end
+    end)
+end
+
+-- Keybind detection
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+
+    if input.KeyCode == config.Keybinds.BlackHole then
+        createBlackHole()
+    elseif input.KeyCode == config.Keybinds.Tornado then
+        createTornado()
+    end
+end)
+`
